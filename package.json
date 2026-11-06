@@ -1,0 +1,37 @@
+{
+  "name": "family-table",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"bun run dev:api\" \"bun run dev:web\"",
+    "dev:web": "vite --host 127.0.0.1",
+    "dev:api": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "wrangler d1 migrations apply family-table --local",
+    "db:seed": "wrangler d1 execute family-table --local --file=./scripts/seed.sql",
+    "preview": "bun run build && wrangler dev --ip 127.0.0.1 --port 8787",
+    "deploy": "bun run build && wrangler deploy",
+    "format": "prettier --write src tests *.ts *.json *.jsonc README.md",
+    "format:check": "prettier --check src tests *.ts *.json *.jsonc README.md"
+  },
+  "dependencies": {
+    "@solidjs/router": "^0.15.3",
+    "hono": "^4.7.0",
+    "jose": "^6.0.0",
+    "solid-js": "^1.9.5",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251101.0",
+    "@types/node": "^22",
+    "concurrently": "^9.1.2",
+    "prettier": "^3.5.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vite-plugin-solid": "^2.11.0",
+    "vitest": "^3.0.7",
+    "wrangler": "^4.0.0"
+  }
+}

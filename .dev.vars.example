@@ -1,0 +1,2 @@
+# Local only. Never add DEV_AUTH to production Worker variables.
+DEV_AUTH=true

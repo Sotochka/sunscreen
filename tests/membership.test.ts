@@ -1,0 +1,307 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { Member, Session } from '../src/shared/access';
+import type { Bindings } from '../src/server/access';
+const keys = vi.hoisted(() => ({ resolver: undefined as unknown }));
+vi.mock('jose', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('jose')>();
+  return { ...actual, createRemoteJWKSet: () => keys.resolver };
+});
+import app from '../src/server/index';
+let privateKey: CryptoKey;
+let db: DatabaseSync;
+let env: Bindings;
+const issuer = 'https://family.cloudflareaccess.com';
+beforeAll(async () => {
+  const pair = await generateKeyPair('RS256');
+  privateKey = pair.privateKey;
+  keys.resolver = createLocalJWKSet({
+    keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'test', alg: 'RS256' }],
+  });
+});
+beforeEach(() => {
+  db = new DatabaseSync(':memory:');
+  db.exec(
+    readFileSync(
+      new URL('../migrations/0001_initial.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  // Existing content must survive the additive membership migration.
+  db.exec(
+    `INSERT INTO recipes (id, household_id, title, data) VALUES ('existing', 'family', 'Saved recipe', '{"title":"Saved recipe"}');`,
+  );
+  db.exec(
+    readFileSync(
+      new URL('../migrations/0002_members.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  const adapter = {
+    prepare(sql: string) {
+      return {
+        bind(...args: SQLInputValue[]) {
+          return {
+            async first() {
+              return db.prepare(sql).get(...args) ?? null;
+            },
+            async all() {
+              return { results: db.prepare(sql).all(...args) };
+            },
+            async run() {
+              return db.prepare(sql).run(...args);
+            },
+          };
+        },
+      };
+    },
+  };
+  env = {
+    DB: adapter as unknown as D1Database,
+    ASSETS: {} as Fetcher,
+    ACCESS_TEAM_DOMAIN: 'family.cloudflareaccess.com',
+    ACCESS_AUD: 'test-family',
+    OWNER_EMAIL: ' OWNER@example.com ',
+  };
+});
+afterEach(() => db.close());
+async function token(
+  email: string,
+  subject = email,
+  overrides: {
+    issuer?: string;
+    audience?: string;
+    expires?: string | number;
+  } = {},
+) {
+  return new SignJWT({ email })
+    .setProtectedHeader({ alg: 'RS256', kid: 'test' })
+    .setSubject(subject)
+    .setIssuer(overrides.issuer ?? issuer)
+    .setAudience(overrides.audience ?? 'test-family')
+    .setExpirationTime(overrides.expires ?? '1h')
+    .sign(privateKey);
+}
+async function request(
+  path: string,
+  identity: string,
+  method = 'GET',
+  body?: unknown,
+) {
+  return app.request(
+    `https://family.example/api${path}`,
+    {
+      method,
+      headers: {
+        'Cf-Access-Jwt-Assertion': identity,
+        'Content-Type': 'application/json',
+        Origin: 'https://family.example',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    env,
+  );
+}
+async function bootstrap(email: string, subject = email) {
+  const identity = await token(email, subject);
+  const response = await request('/session/bootstrap', identity, 'POST', {});
+  expect(response.status).toBe(200);
+  return { identity, session: (await response.json()) as Session };
+}
+async function memberList(identity: string) {
+  const response = await request('/members', identity);
+  expect(response.status).toBe(200);
+  return response.json() as Promise<Member[]>;
+}
+describe('signed Google identity and D1 membership', () => {
+  it('does not make the first visitor the owner and keeps initialization idempotent', async () => {
+    const first = await bootstrap('visitor@example.com', 'visitor');
+    expect(first.session).toMatchObject({ role: 'member', status: 'pending' });
+    await bootstrap('VISITOR@example.com', 'visitor');
+    expect(db.prepare('SELECT count(*) AS n FROM members').get()?.n).toBe(1);
+    const owner = await bootstrap('owner@example.com', 'owner');
+    expect(owner.session).toMatchObject({ role: 'owner', status: 'approved' });
+    expect(db.prepare('SELECT title FROM recipes').get()?.title).toBe(
+      'Saved recipe',
+    );
+  });
+  it('reports an unregistered identity without creating a request on GET', async () => {
+    const res = await request('/session', await token('new@example.com'));
+    expect(await res.json()).toMatchObject({
+      status: 'unregistered',
+      role: 'member',
+    });
+    expect(db.prepare('SELECT count(*) AS n FROM members').get()?.n).toBe(0);
+  });
+  it('denies all recipe, menu, and export operations to pending accounts', async () => {
+    const user = await bootstrap('pending@example.com');
+    for (const [path, method] of [
+      ['/recipes', 'GET'],
+      ['/recipes/existing', 'GET'],
+      ['/recipes', 'POST'],
+      ['/recipes/existing', 'PUT'],
+      ['/recipes/existing', 'PATCH'],
+      ['/menu?start=2026-11-02&end=2026-11-08', 'GET'],
+      ['/menu', 'POST'],
+      ['/menu/copy', 'POST'],
+      ['/menu/x', 'PATCH'],
+      ['/menu/x', 'DELETE'],
+      ['/export', 'GET'],
+    ]) {
+      const res = await request(
+        path,
+        user.identity,
+        method,
+        method === 'GET' ? undefined : {},
+      );
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(await res.json()).toMatchObject({
+        code: 'MEMBERSHIP_REQUIRED',
+        status: 'pending',
+      });
+    }
+  });
+  it('approves a member and revokes access while their signed token remains valid', async () => {
+    const owner = await bootstrap('owner@example.com');
+    const user = await bootstrap('member@example.com');
+    let member = (await memberList(owner.identity)).find(
+      (m) => m.email === user.session.email,
+    )!;
+    expect(
+      (
+        await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+          version: member.version,
+          status: 'approved',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await request('/recipes', user.identity)).status).toBe(200);
+    member = (await memberList(owner.identity)).find(
+      (m) => m.id === member.id,
+    )!;
+    expect(
+      (
+        await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+          version: member.version,
+          status: 'revoked',
+        })
+      ).status,
+    ).toBe(200);
+    expect((await request('/export', user.identity)).status).toBe(403);
+    const again = await bootstrap('member@example.com');
+    expect(again.session.status).toBe('revoked');
+  });
+  it('does not let repeated sign-in reset rejection', async () => {
+    const owner = await bootstrap('owner@example.com');
+    const user = await bootstrap('rejected@example.com');
+    const member = (await memberList(owner.identity)).find(
+      (m) => m.email === user.session.email,
+    )!;
+    await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+      version: member.version,
+      status: 'rejected',
+    });
+    expect((await bootstrap('rejected@example.com')).session.status).toBe(
+      'rejected',
+    );
+    expect((await request('/recipes', user.identity)).status).toBe(403);
+  });
+  it('does not allow approved members to list members or approve themselves', async () => {
+    const owner = await bootstrap('owner@example.com');
+    const user = await bootstrap('member@example.com');
+    const member = (await memberList(owner.identity)).find(
+      (m) => m.email === user.session.email,
+    )!;
+    await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+      version: 1,
+      status: 'approved',
+    });
+    expect((await request('/members', user.identity)).status).toBe(403);
+    expect(
+      (
+        await request(`/members/${member.id}`, user.identity, 'PATCH', {
+          version: 2,
+          status: 'approved',
+        })
+      ).status,
+    ).toBe(403);
+  });
+  it('rejects owner removal, arbitrary roles, and stale membership updates', async () => {
+    const owner = await bootstrap('owner@example.com');
+    await bootstrap('member@example.com');
+    const members = await memberList(owner.identity);
+    const ownerRow = members.find((m) => m.role === 'owner')!;
+    const member = members.find((m) => m.role === 'member')!;
+    expect(
+      (
+        await request(`/members/${ownerRow.id}`, owner.identity, 'PATCH', {
+          version: ownerRow.version,
+          status: 'revoked',
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+          version: 1,
+          status: 'approved',
+          role: 'owner',
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+          version: 1,
+          status: 'approved',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(`/members/${member.id}`, owner.identity, 'PATCH', {
+          version: 1,
+          status: 'rejected',
+        })
+      ).status,
+    ).toBe(409);
+  });
+  it('rejects expired tokens, wrong issuer, wrong audience, and altered signatures', async () => {
+    const valid = await token('owner@example.com');
+    const altered = valid.slice(0, valid.lastIndexOf('.') + 1) + 'AAAA';
+    for (const identity of [
+      await token('owner@example.com', 'owner', { expires: 1 }),
+      await token('owner@example.com', 'owner', {
+        issuer: 'https://other.cloudflareaccess.com',
+      }),
+      await token('owner@example.com', 'owner', { audience: 'another-app' }),
+      altered,
+    ]) {
+      expect(
+        (await request('/session/bootstrap', identity, 'POST', {})).status,
+      ).toBe(401);
+    }
+    expect(db.prepare('SELECT count(*) AS n FROM members').get()?.n).toBe(0);
+  });
+  it('returns Ukrainian validation errors for member actions', async () => {
+    const owner = await bootstrap('owner@example.com');
+    const res = await request('/members/nope', owner.identity, 'PATCH', {
+      version: 0,
+      status: 'owner',
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(
+      /[А-ЯІЇЄҐа-яіїєґ]/,
+    );
+  });
+});
