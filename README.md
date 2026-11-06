@@ -2,6 +2,10 @@
 
 A private family recipe book and weekly planner built with Solid, TypeScript, Vite, Hono, Cloudflare Workers, and D1. Ukrainian interface, light theme, Google login through Cloudflare Access, and owner-approved membership. No SDD tooling.
 
+For a detailed explanation of the architecture, local Workers/D1 emulation, Bun and Node, source changes, database migrations, and production terminal operations, read the **[project handbook](docs/project-handbook.md)**.
+
+To run the app locally without installing Node/Bun on your host, use `docker compose up --build -d`, then open [http://127.0.0.1:8787](http://127.0.0.1:8787). The **[Docker guide](docs/docker.md)** covers persistent local data and using a separate deployment image to publish to Cloudflare Workers.
+
 ## Run locally
 
 Use Bun and a current Node LTS version (22.16+). The test suite uses Node's built-in SQLite support.
@@ -60,7 +64,7 @@ Then open [http://127.0.0.1:8787](http://127.0.0.1:8787). Browser testing is lef
 
 See **[the deployment guide](docs/deployment.md)** for Cloudflare/D1 provisioning, Google and Access configuration, owner setup, optional local-data transfer, backups, recovery, and troubleshooting.
 
-GitHub is **not required**. You can deploy with Wrangler from your computer; a private repository is useful for source backup and optional CI/CD. No production resources have been provisioned automatically, and `wrangler.jsonc` still contains a placeholder production database ID.
+GitHub is **not required**. You can deploy with Wrangler from your computer; a private repository is useful for source backup and optional CI/CD. `wrangler.jsonc` contains a configured production database ID; verify the intended Cloudflare account and resource before running production commands. Local configuration alone does not establish the live deployment's status.
 
 The previous `ALLOWED_EMAILS` authorization has been replaced. Production now requires `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, and `OWNER_EMAIL`, plus the membership migration. A valid Google identity starts pending unless it matches the configured owner. Missing production settings fail closed.
 

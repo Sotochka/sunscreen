@@ -1,29 +1,26 @@
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "family-table",
-	"main": "src/server/index.ts",
-	"compatibility_date": "2025-11-01",
-	"keep_vars": true,
-	"assets": {
-		"directory": "./dist",
-		"binding": "ASSETS",
-		"not_found_handling": "single-page-application",
-		"run_worker_first": [
-			"/api",
-			"/api/*"
-		],
-	},
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "family-table",
-			"database_id": "77193cb5-7721-4804-9678-fcacfd6a0c40",
-			"migrations_dir": "migrations",
-		},
-		{
-			"binding": "family_table",
-			"database_name": "family-table",
-			"database_id": "77193cb5-7721-4804-9678-fcacfd6a0c40"
-		},
-	],
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "family-table",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2025-11-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "family-table",
+      "database_id": "77193cb5-7721-4804-9678-fcacfd6a0c40",
+      "migrations_dir": "migrations"
+    },
+    {
+      "binding": "family_table",
+      "database_name": "family-table",
+      "database_id": "77193cb5-7721-4804-9678-fcacfd6a0c40"
+    }
+  ]
 }
