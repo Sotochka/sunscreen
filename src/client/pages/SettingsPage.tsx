@@ -95,7 +95,7 @@ function SettingsPage() {
             {busy() ? t('Packing up…') : t('Export family collection')}
           </button>
           <small class="muted">
-            {t('Export format v1 · Import is not available yet.')}
+            {t('Export format v2 · Import is not available yet.')}
           </small>
         </section>
       </div>

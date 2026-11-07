@@ -82,3 +82,51 @@ export const members = sqliteTable(
     ),
   ],
 );
+
+export const planningEvents = sqliteTable(
+  'planning_events',
+  {
+    id: text('id').primaryKey(),
+    household_id: text('household_id').notNull(),
+    data: text('data', { mode: 'json' })
+      .$type<import('../../shared/planning/model').EventInput>()
+      .notNull(),
+    exceptions: text('exceptions', { mode: 'json' })
+      .$type<import('../../shared/planning/model').Exceptions>()
+      .notNull()
+      .default({}),
+    version: integer('version').notNull().default(1),
+    created_at: text('created_at').notNull().default(timestamp),
+    updated_at: text('updated_at').notNull().default(timestamp),
+  },
+  (t) => [
+    index('planning_events_household').on(t.household_id),
+    check(
+      'planning_events_json',
+      sql`json_valid(${t.data}) AND json_valid(${t.exceptions})`,
+    ),
+  ],
+);
+export const planningGoals = sqliteTable(
+  'planning_goals',
+  {
+    id: text('id').primaryKey(),
+    household_id: text('household_id').notNull(),
+    data: text('data', { mode: 'json' })
+      .$type<import('../../shared/planning/model').GoalInput>()
+      .notNull(),
+    period_start: text('period_start').notNull(),
+    period_end: text('period_end').notNull(),
+    version: integer('version').notNull().default(1),
+    created_at: text('created_at').notNull().default(timestamp),
+    updated_at: text('updated_at').notNull().default(timestamp),
+  },
+  (t) => [
+    index('planning_goals_household_period').on(
+      t.household_id,
+      t.period_start,
+      t.period_end,
+    ),
+    check('planning_goals_json', sql`json_valid(${t.data})`),
+  ],
+);

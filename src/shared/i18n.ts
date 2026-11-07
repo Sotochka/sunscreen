@@ -153,8 +153,8 @@ export const messages = {
     'Завантажте всі рецепти, включно з архівними, та меню у файл JSON. Зберігайте копію в надійному місці.',
   'Packing up…': 'Готуємо файл…',
   'Export family collection': 'Експортувати сімейну колекцію',
-  'Export format v1 · Import is not available yet.':
-    'Формат експорту v1 · Імпорт ще не доступний.',
+  'Export format v2 · Import is not available yet.':
+    'Формат експорту v2 · Імпорт ще не доступний.',
   'A little off the menu.': 'Цього немає в меню.',
   'We couldn’t find this page.': 'Сторінку не знайдено.',
   'Back to our week': 'До нашого тижня',

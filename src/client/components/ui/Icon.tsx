@@ -8,6 +8,12 @@ function Icon(props: { name: string; size?: number }) {
         <path d="M12 5v15" />
       </>
     ),
+    planning: (
+      <>
+        <rect x="3" y="5" width="18" height="16" rx="3" />
+        <path d="M7 3v4m10-4v4M3 11h18m-12 5 2 2 4-4" />
+      </>
+    ),
     calendar: (
       <>
         <rect x="3" y="5" width="18" height="16" rx="3" />

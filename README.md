@@ -72,6 +72,23 @@ The previous `ALLOWED_EMAILS` authorization has been replaced. Production now re
 
 See **[the redeployment guide](docs/redeployment.md)** for terminal releases and automatic deployments from a private GitHub repository. Once connected to Cloudflare Workers Builds, pushing to `main` can test, build, and deploy the app. Database migrations remain a separate, backed-up production operation.
 
+## Family planning
+
+Open **Планування** at `/planning` for a shared calendar with year, month, and week views. The selected view and date are stored in the URL. Meals remain on the home page.
+
+- Events support all-day and timed schedules, multi-day trips, notes, locations, and optional assignment to one approved family member.
+- Daily, weekly, monthly, and yearly repeats support intervals and an optional final date. Editing or deleting a repeating event offers one occurrence or the whole series. Changing the series schedule requires confirming the reset of existing occurrence changes.
+- Goals belong to a year, month, or Monday-start week and have a completion checkbox. Goals appear alongside every overlapping calendar view.
+- Filter plans by family member and optionally hide completed goals. Existing assignments remain visible as unavailable if a member loses access.
+- All times use **Europe/Kyiv**, including daylight-saving changes. All-day event dates are independent of device time zones. Timed repeats retain their local clock time; nonexistent DST times are skipped. Invalid monthly dates and non-leap February 29 repeats are skipped.
+- All approved family members can edit plans. Concurrent edits return a conflict instead of overwriting newer changes.
+
+Planning adds `planning_events` and `planning_goals` through the additive migration `0003_family_planning.sql`. Apply it locally with `bun run db:migrate`; apply the same migration to production before deploying the new Worker, following the existing deployment guide. The original recipes, menus, and memberships are preserved. No production migration is applied automatically by this change.
+
+The v2 household JSON export retains recipes and menu entries and adds complete planning events, exceptions, goals, and referenced assignee summaries. Import is not implemented.
+
+The API lives under `/api/planning`: range reads return expanded occurrences and overlapping goals; event/goal mutations require versions; `/members` exposes only approved-member IDs and email labels. Recurrence expansion is server-side and limited to a year per request, 500 event series, 1,000 overlapping goals, and 5,000 expanded occurrences. Oversized results fail explicitly rather than being truncated.
+
 ## Architecture and remaining scope
 
 The source is organized by feature, with small application entry points:
@@ -79,16 +96,16 @@ The source is organized by feature, with small application entry points:
 ```text
 src/client/
   app/                  Router and application composition
-  pages/                Weekly menu, recipe library, settings, not-found routes
+  pages/                Weekly menu, planning calendar, recipes, settings, not-found routes
   components/layout/    Shared application shell
   components/ui/        Icons, dialogs, errors, notifications
-  modules/              access, members, menu, recipes, theme
+  modules/              access, members, menu, recipes, planning, theme
   lib/                  HTTP client and access-failure handling
 src/server/
   app.ts                Middleware and route composition
   env.ts                Worker bindings and request context types
   http/                 Request security, body parsing, error handling
-  modules/              access, recipes, menu, export
+  modules/              access, recipes, menu, planning, export
     routes.ts           HTTP validation, authorization, response handling
     repository.ts       Parameterized D1 queries
   database/             Shared SQLite infrastructure
@@ -97,9 +114,9 @@ src/shared/             Domain schemas, API types, Ukrainian copy
 
 Frontend pages compose feature components and state; reusable UI components stay independent of feature modules. Backend repositories own SQL, while route modules validate inputs and coordinate requests. Global middleware is registered before feature routes, with authentication, session bootstrap, membership checks, and owner checks retaining their existing order. Worker and browser entry paths remain unchanged.
 
-Repositories now use Drizzle ORM's D1 driver and typed tables in `src/server/database/schema.ts`. Queries return typed rows and arrays; SQL expressions handle timestamps, membership upserts, and atomic week copying. Database column names and numeric flags remain unchanged to preserve the v1 export format.
+Repositories now use Drizzle ORM's D1 driver and typed tables in `src/server/database/schema.ts`. Queries return typed rows and arrays; SQL expressions handle timestamps, membership upserts, and atomic week copying. Database column names and numeric flags remain unchanged to preserve existing recipe and menu fields in the v2 export.
 
-The existing `migrations/0001_initial.sql` and `0002_members.sql` remain the authoritative installation history. This ORM migration needs no database changes. Run `bun install` and restart the Worker. Wrangler remains the migration runner for both local development and deployment; Docker uses the same migrations.
+The existing `migrations/0001_initial.sql` and `0002_members.sql` remain the authoritative installation history. Planning adds `0003_family_planning.sql`. Run `bun install` and `bun run db:migrate` before starting the updated Worker. Wrangler remains the migration runner for both local development and deployment; Docker uses the same migrations.
 
 For future schema changes:
 

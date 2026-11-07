@@ -60,7 +60,7 @@ try:
     assert preserved[0]['recipe']['archived']
     request('/menu', 'POST', dict(date=start, meal='dinner', recipeId=recipe_id, text='', servings=4), 400)
     exported = request('/export')
-    assert exported['formatVersion'] == 1 and any(r['id'] == recipe_id for r in exported['recipes'])
+    assert exported['formatVersion'] == 2 and any(r['id'] == recipe_id for r in exported['recipes'])
     request('/does-not-exist', status=404)
     print('PASS: D1 persistence, updates, conflicts, favorites, date validation, origin checks, menu copy/move/delete, archive preservation, export, and API 404.')
 finally:

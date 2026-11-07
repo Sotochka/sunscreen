@@ -19,10 +19,12 @@
     "db:check": "drizzle-kit check"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
     "@solidjs/router": "^0.15.3",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.7.0",
     "jose": "^6.0.0",
+    "rrule": "^2.8.1",
     "solid-js": "^1.9.5",
     "zod": "^3.24.2"
   },

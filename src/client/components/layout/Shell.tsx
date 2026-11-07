@@ -34,6 +34,10 @@ function Shell(props: { children?: JSX.Element }) {
               <Icon name="calendar" />
               {t('Our week')}
             </A>
+            <A href="/planning" aria-label="Планування">
+              <Icon name="planning" />
+              <span class="planning-nav-label">Планування</span>
+            </A>
             <A href="/recipes">
               <Icon name="book" />
               {t('Recipes')}
@@ -90,11 +94,13 @@ function Shell(props: { children?: JSX.Element }) {
         </div>
       </Show>
       <span class="sr-only" aria-live="polite">
-        {location.pathname === '/recipes'
-          ? t('Recipe library')
-          : location.pathname === '/settings'
-            ? t('Family settings')
-            : t('Weekly menu')}
+        {location.pathname === '/planning'
+          ? 'Планування'
+          : location.pathname === '/recipes'
+            ? t('Recipe library')
+            : location.pathname === '/settings'
+              ? t('Family settings')
+              : t('Weekly menu')}
       </span>
     </>
   );
