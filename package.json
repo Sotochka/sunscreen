@@ -14,10 +14,13 @@
     "preview": "bun run build && wrangler dev --ip 127.0.0.1 --port 8787",
     "deploy": "bun run build && wrangler deploy",
     "format": "prettier --write src tests *.ts *.json *.jsonc README.md",
-    "format:check": "prettier --check src tests *.ts *.json *.jsonc README.md"
+    "format:check": "prettier --check src tests *.ts *.json *.jsonc README.md",
+    "db:generate": "bun run scripts/generate-migration.ts",
+    "db:check": "drizzle-kit check"
   },
   "dependencies": {
     "@solidjs/router": "^0.15.3",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.7.0",
     "jose": "^6.0.0",
     "solid-js": "^1.9.5",
@@ -27,6 +30,7 @@
     "@cloudflare/workers-types": "^4.20251101.0",
     "@types/node": "^22",
     "concurrently": "^9.1.2",
+    "drizzle-kit": "^0.31.11",
     "prettier": "^3.5.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",

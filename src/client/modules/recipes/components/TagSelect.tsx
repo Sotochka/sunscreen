@@ -1,5 +1,5 @@
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
-import { locale, t } from '../shared/i18n';
+import { locale, t } from '../../../../shared/i18n';
 
 /** Tags remain part of the recipe; unchecking never changes another recipe. */
 export function TagSelect(props: {

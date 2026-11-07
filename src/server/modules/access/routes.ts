@@ -1,37 +1,18 @@
-import type { Hono, Context } from 'hono';
+import type { Context, Hono } from 'hono';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
-import type { Member, MembershipStatus, Session } from '../shared/access';
-import { t } from '../shared/i18n';
-export type Bindings = {
-  DB: D1Database;
-  ASSETS: Fetcher;
-  DEV_AUTH?: string;
-  ACCESS_TEAM_DOMAIN?: string;
-  ACCESS_AUD?: string;
-  OWNER_EMAIL?: string;
-};
-type Identity = {
-  issuer: string;
-  subject: string;
-  email: string;
-  owner: boolean;
-};
-export type Env = {
-  Bindings: Bindings;
-  Variables: { household: string; identity: Identity; development: boolean };
-};
-type MemberRow = {
-  id: string;
-  email: string;
-  status: MembershipStatus;
-  version: number;
-  requested_at: string;
-  decided_at: string | null;
-};
+import type { Member, Session } from '../../../shared/access';
+import { t } from '../../../shared/i18n';
+import type { Env } from '../../env';
+import type { MemberRow } from './repository';
+import {
+  findMembership,
+  initializeMembership,
+  listMembers,
+  updateMember,
+} from './repository';
 const jwks = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 const household = 'family';
-const stamp = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 function ownerEmail(c: Context<Env>) {
   return c.get('development')
@@ -51,39 +32,27 @@ function serializeMember(row: MemberRow, owner: string): Member {
 }
 async function membership(c: Context<Env>) {
   const identity = c.get('identity');
-  return c.env.DB.prepare(
-    'SELECT * FROM members WHERE household_id = ? AND issuer = ? AND subject = ?',
-  )
-    .bind(household, identity.issuer, identity.subject)
-    .first<MemberRow>();
+  return findMembership(c.env.DB, household, identity.issuer, identity.subject);
 }
 async function initialize(c: Context<Env>) {
   const identity = c.get('identity');
   // Repeated sign-in must never reset a member's rejection or revocation.
-  await c.env.DB.prepare(
-    `INSERT INTO members (id, household_id, issuer, subject, email, status, decided_at)
-    VALUES (?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN ${stamp} ELSE NULL END)
-    ON CONFLICT(household_id, issuer, subject) DO UPDATE SET email = excluded.email,
-      status = CASE WHEN ? = 1 THEN 'approved' ELSE members.status END,
-      decided_at = CASE WHEN ? = 1 AND members.status != 'approved' THEN ${stamp} ELSE members.decided_at END,
-      version = members.version + CASE WHEN members.email != excluded.email OR (? = 1 AND members.status != 'approved') THEN 1 ELSE 0 END`,
-  )
-    .bind(
-      crypto.randomUUID(),
-      household,
-      identity.issuer,
-      identity.subject,
-      identity.email,
-      identity.owner ? 'approved' : 'pending',
-      Number(identity.owner),
-      Number(identity.owner),
-      Number(identity.owner),
-      Number(identity.owner),
-    )
-    .run();
+  await initializeMembership(
+    c.env.DB,
+    crypto.randomUUID(),
+    household,
+    identity.issuer,
+    identity.subject,
+    identity.email,
+    identity.owner ? 'approved' : 'pending',
+    identity.owner,
+  );
   return (await membership(c))!;
 }
-function session(c: Context<Env>, member: MemberRow | null): Session {
+function session(
+  c: Context<Env>,
+  member: MemberRow | null | undefined,
+): Session {
   return {
     email: c.get('identity').email,
     household: t('Our family'),
@@ -208,14 +177,8 @@ export function configureAccess(app: Hono<Env>) {
         },
         403,
       );
-    const rows = await c.env.DB.prepare(
-      'SELECT * FROM members WHERE household_id = ? ORDER BY requested_at DESC',
-    )
-      .bind(household)
-      .all<MemberRow>();
-    return c.json(
-      rows.results.map((row) => serializeMember(row, ownerEmail(c))),
-    );
+    const rows = await listMembers(c.env.DB, household);
+    return c.json(rows.map((row) => serializeMember(row, ownerEmail(c))));
   });
   app.patch('/api/members/:id', async (c) => {
     if (!c.get('identity').owner)
@@ -233,18 +196,14 @@ export function configureAccess(app: Hono<Env>) {
       })
       .strict()
       .parse(await c.req.json());
-    const row = await c.env.DB.prepare(
-      `UPDATE members SET status = ?, version = version + 1, decided_at = ${stamp}
-      WHERE id = ? AND household_id = ? AND version = ? AND lower(email) != ? RETURNING *`,
-    )
-      .bind(
-        input.status,
-        c.req.param('id'),
-        household,
-        input.version,
-        ownerEmail(c),
-      )
-      .first<MemberRow>();
+    const row = await updateMember(
+      c.env.DB,
+      input.status,
+      c.req.param('id'),
+      household,
+      input.version,
+      ownerEmail(c),
+    );
     return row
       ? c.json(serializeMember(row, ownerEmail(c)))
       : c.json(

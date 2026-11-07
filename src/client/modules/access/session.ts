@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
-import type { Session } from '../shared/access';
-import { api, onAccessFailure } from './api';
+import type { Session } from '../../../shared/access';
+import { api, onAccessFailure } from '../../lib/api';
 export const [session, setSession] = createSignal<Session>();
 export const [sessionLoading, setSessionLoading] = createSignal(true);
 export const [sessionError, setSessionError] = createSignal<unknown>();

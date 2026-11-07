@@ -1,0 +1,16 @@
+import { Hono } from 'hono';
+import type { Env } from './env';
+import { configureErrors } from './http/errors';
+import { configureSecurity } from './http/security';
+import { configureAccess } from './modules/access/routes';
+import { exportRoutes } from './modules/export/routes';
+import { menuRoutes } from './modules/menu/routes';
+import { recipesRoutes } from './modules/recipes/routes';
+const app = new Hono<Env>();
+configureSecurity(app);
+configureAccess(app);
+app.route('/', recipesRoutes);
+app.route('/', menuRoutes);
+app.route('/', exportRoutes);
+configureErrors(app);
+export default app;

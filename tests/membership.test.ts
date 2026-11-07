@@ -11,7 +11,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { Member, Session } from '../src/shared/access';
-import type { Bindings } from '../src/server/access';
+import type { Bindings } from '../src/server/env';
 const keys = vi.hoisted(() => ({ resolver: undefined as unknown }));
 vi.mock('jose', async (importOriginal) => {
   const actual = await importOriginal<typeof import('jose')>();
@@ -52,6 +52,11 @@ beforeEach(() => {
       return {
         bind(...args: SQLInputValue[]) {
           return {
+            async raw() {
+              const statement = db.prepare(sql);
+              statement.setReturnArrays(true);
+              return statement.all(...args);
+            },
             async first() {
               return db.prepare(sql).get(...args) ?? null;
             },
@@ -303,5 +308,97 @@ describe('signed Google identity and D1 membership', () => {
     expect(((await res.json()) as { error: string }).error).toMatch(
       /[А-ЯІЇЄҐа-яіїєґ]/,
     );
+  });
+});
+
+describe('module route composition', () => {
+  it('preserves recipe, menu, conflict, copy, archive, and export behavior', async () => {
+    const { identity } = await bootstrap('owner@example.com');
+    const input = {
+      title: 'Module test',
+      description: '',
+      servings: 4,
+      minutes: 20,
+      emoji: '🍝',
+      color: 'peach',
+      tags: [],
+      ingredients: [{ name: 'Pasta', quantity: 200, unit: 'g' }],
+      steps: ['Cook pasta'],
+      source: '',
+    };
+    const created = await request('/recipes', identity, 'POST', input);
+    expect(created.status).toBe(201);
+    const recipe = (await created.json()) as { id: string; version: number };
+    const edited = await request(`/recipes/${recipe.id}`, identity, 'PUT', {
+      version: recipe.version,
+      recipe: { ...input, title: 'Updated module test' },
+    });
+    expect(edited.status).toBe(200);
+    expect(
+      (
+        await request(`/recipes/${recipe.id}`, identity, 'PUT', {
+          version: recipe.version,
+          recipe: input,
+        })
+      ).status,
+    ).toBe(409);
+    const mealResponse = await request('/menu', identity, 'POST', {
+      date: '2026-11-02',
+      meal: 'dinner',
+      recipeId: recipe.id,
+      text: '',
+      servings: 4,
+    });
+    expect(mealResponse.status).toBe(201);
+    const meal = (await mealResponse.json()) as { id: string };
+    const menu = await request(
+      '/menu?start=2026-11-02&end=2026-11-08',
+      identity,
+    );
+    expect(await menu.json()).toMatchObject([
+      { id: meal.id, recipe: { title: 'Updated module test' } },
+    ]);
+    expect(
+      (await request('/menu/copy', identity, 'POST', { start: '2026-11-09' }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await request('/menu/copy', identity, 'POST', { start: '2026-11-09' }))
+        .status,
+    ).toBe(409);
+    expect(
+      (
+        await request(`/menu/${meal.id}`, identity, 'PATCH', {
+          version: 1,
+          date: '2026-11-03',
+          meal: 'lunch',
+          servings: 2,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await request(`/menu/${meal.id}`, identity, 'DELETE', { version: 1 }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await request(`/menu/${meal.id}`, identity, 'DELETE', { version: 2 }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await request(`/recipes/${recipe.id}`, identity, 'PATCH', {
+          version: 2,
+          archived: true,
+        })
+      ).status,
+    ).toBe(200);
+    const exported = await request('/export', identity);
+    expect(exported.status).toBe(200);
+    expect(await exported.json()).toMatchObject({
+      formatVersion: 1,
+      recipes: expect.arrayContaining([
+        expect.objectContaining({ id: recipe.id }),
+      ]),
+    });
   });
 });

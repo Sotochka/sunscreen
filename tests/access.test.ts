@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import app from '../src/server/index';
 const environment = {
   DB: {
-    prepare: () => ({ bind: () => ({ first: async () => null }) }),
+    prepare: () => ({ bind: () => ({ raw: async () => [] }) }),
   } as unknown as D1Database,
   ASSETS: {} as Fetcher,
 };

@@ -31,6 +31,39 @@
   background: var(--bg);
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1c211c;
+  --surface: #252c25;
+  --raised: #30392e;
+  --selected: #394633;
+  --text: #eceee4;
+  --muted: #b0bba6;
+  --line: #465140;
+  --orange: #eea17d;
+  --accent-hover: #f4b493;
+  --green: #b3cba3;
+  --focus: #b1cd98;
+  --on-accent: #251b15;
+  --peach: #513b30;
+  --green-art: #35432d;
+  --yellow: #49432b;
+  --pink: #4b343d;
+  --blue: #2e4347;
+  --lavender: #40384e;
+  --error-bg: #422d27;
+  --error-text: #ffb394;
+  --overlay: #080d0bb3;
+  --shadow: #00000055;
+}
+
+.topbar > .theme-toggle {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1825,5 +1858,19 @@ textarea::placeholder {
   }
   .tag-picker-create > input {
     flex-basis: 100%;
+  }
+}
+
+@media (max-width: 540px) {
+  .topbar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .topbar > .theme-toggle {
+    width: 32px;
+    height: 36px;
+  }
+  .topbar nav a {
+    padding-inline: 7px;
   }
 }

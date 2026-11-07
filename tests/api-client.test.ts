@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, onAccessFailure } from '../src/client/api';
+import { api, onAccessFailure } from '../src/client/lib/api';
 import {
   refreshSession,
   session,
   setSession,
   sessionError,
-} from '../src/client/session';
+} from '../src/client/modules/access/session';
 import { t } from '../src/shared/i18n';
 afterEach(() => {
   vi.unstubAllGlobals();

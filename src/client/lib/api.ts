@@ -1,5 +1,5 @@
-import { t } from '../shared/i18n';
-import type { MembershipStatus } from '../shared/access';
+import type { MembershipStatus } from '../../shared/access';
+import { t } from '../../shared/i18n';
 export class ApiError extends Error {
   constructor(
     message: string,

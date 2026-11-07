@@ -1,7 +1,7 @@
 import { createResource, createSignal, For, Show } from 'solid-js';
-import { api, ApiError } from './api';
-import { t } from '../shared/i18n';
-import type { Member, MembershipStatus } from '../shared/access';
+import type { Member, MembershipStatus } from '../../../../shared/access';
+import { t } from '../../../../shared/i18n';
+import { api, ApiError } from '../../../lib/api';
 const statusLabels = {
   pending: t('Pending'),
   approved: t('Approved'),

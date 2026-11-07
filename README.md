@@ -74,6 +74,42 @@ See **[the redeployment guide](docs/redeployment.md)** for terminal releases and
 
 ## Architecture and remaining scope
 
+The source is organized by feature, with small application entry points:
+
+```text
+src/client/
+  app/                  Router and application composition
+  pages/                Weekly menu, recipe library, settings, not-found routes
+  components/layout/    Shared application shell
+  components/ui/        Icons, dialogs, errors, notifications
+  modules/              access, members, menu, recipes, theme
+  lib/                  HTTP client and access-failure handling
+src/server/
+  app.ts                Middleware and route composition
+  env.ts                Worker bindings and request context types
+  http/                 Request security, body parsing, error handling
+  modules/              access, recipes, menu, export
+    routes.ts           HTTP validation, authorization, response handling
+    repository.ts       Parameterized D1 queries
+  database/             Shared SQLite infrastructure
+src/shared/             Domain schemas, API types, Ukrainian copy
+```
+
+Frontend pages compose feature components and state; reusable UI components stay independent of feature modules. Backend repositories own SQL, while route modules validate inputs and coordinate requests. Global middleware is registered before feature routes, with authentication, session bootstrap, membership checks, and owner checks retaining their existing order. Worker and browser entry paths remain unchanged.
+
+Repositories now use Drizzle ORM's D1 driver and typed tables in `src/server/database/schema.ts`. Queries return typed rows and arrays; SQL expressions handle timestamps, membership upserts, and atomic week copying. Database column names and numeric flags remain unchanged to preserve the v1 export format.
+
+The existing `migrations/0001_initial.sql` and `0002_members.sql` remain the authoritative installation history. This ORM migration needs no database changes. Run `bun install` and restart the Worker. Wrangler remains the migration runner for both local development and deployment; Docker uses the same migrations.
+
+For future schema changes:
+
+1. Edit `src/server/database/schema.ts`.
+2. Run `bun run db:generate --name describe_change`. Drizzle Kit generates SQL and snapshots under `drizzle/`; the wrapper copies each new SQL migration into `migrations/` with the next available Wrangler sequence number.
+3. Review the generated SQL, commit both directories, and run `bun run db:migrate` locally. Apply production migrations through the existing deployment process after backup and review.
+4. Run `bun run db:check`, `bun run test`, and `bun run build`.
+
+`drizzle/0000_existing_schema_baseline.sql` and its snapshot record the already installed schema for future diffs. They are generation metadata and must not be copied into `migrations/` or applied to an existing database. Fresh databases still install from the original Wrangler migrations. Do not run `drizzle-kit push` or `drizzle-kit migrate`: this project tracks applied migrations through Wrangler.
+
 One Worker serves static Vite output and `/api/*`, with D1 holding recipe JSON, relational menu entries, and memberships. Recipe edits are atomic single-row updates; parameterized SQL scopes every data operation to one shared household. The database does not require a separate server or GitHub hosting.
 
 Dates remain local calendar dates with Monday-start weeks. Existing user-authored content is preserved rather than automatically translated. All approved members can edit family recipes and menus; favorites are shared. Only the configured owner manages access.
